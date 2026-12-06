@@ -324,8 +324,13 @@ public class Bip32KeyVault implements KeyVault {
      * ECDH, shared secret = x-coordinate of {@code d · peer}. The peer point is
      * decoded and validated on the curve (SEC1 compressed or uncompressed);
      * an invalid point or an infinite result is {@code ERR_CRYPTO_FAILURE}.
+     * The tag is checked first: Bouncy Castle's {@code decodePoint} also takes
+     * the X9.62 hybrid encodings (06, 07), which the API does not.
      */
     static VaultResult ecdhX(ECDomainParameters curve, byte[] key, byte[] peerEncoded) {
+        if (!sec1TagOk(peerEncoded)) {
+            return VaultResult.error(VaultResult.ERR_CRYPTO_FAILURE);
+        }
         try {
             ECPoint peer = curve.getCurve().decodePoint(peerEncoded);
             if (peer.isInfinity() || !peer.isValid()) {
@@ -339,6 +344,12 @@ public class Bip32KeyVault implements KeyVault {
         } catch (Exception ex) {
             return VaultResult.error(VaultResult.ERR_CRYPTO_FAILURE);
         }
+    }
+
+    /** Section 5: 33 bytes with tag 02 or 03, or 65 bytes with tag 04. */
+    static boolean sec1TagOk(byte[] peer) {
+        return (peer.length == 33 && (peer[0] == 0x02 || peer[0] == 0x03))
+                || (peer.length == 65 && peer[0] == 0x04);
     }
 
     /**
